@@ -801,9 +801,12 @@ function syncBudgetP(){
     if(!r||!r.success||!Array.isArray(r.data)) return;
     const srv={};
     r.data.forEach(x=>{(srv[x.anno]=srv[x.anno]||{})[x.categoria]=Number(x.importo)||0;});
+    // uno alla volta: 19 invii insieme sull'iPhone ne facevano arrivare solo 6 (14/12/2026)
+    const daMandare=[];
     Object.keys(BUDGET_ANNI).forEach(a=>Object.keys(BUDGET_ANNI[a]).forEach(c=>{
-      if(!(srv[a]&&c in srv[a])) apiCall('set_budget_p',{anno:a,categoria:c,importo:String(BUDGET_ANNI[a][c]||0)}).catch(()=>{});
+      if(!(srv[a]&&c in srv[a])) daMandare.push({anno:a,categoria:c,importo:String(BUDGET_ANNI[a][c]||0)});
     }));
+    daMandare.reduce((p,x)=>p.then(()=>apiCall('set_budget_p',x)).catch(()=>{}),Promise.resolve());
     Object.keys(srv).forEach(a=>{BUDGET_ANNI[a]={...(BUDGET_ANNI[a]||{}),...srv[a]};});
     saveBudget(); if(viewAttiva==='budget')renderBudget();
   }).catch(()=>{});
@@ -1031,10 +1034,14 @@ function apriPrepara(anno){ budgetPrepara=anno; renderBudget(); window.scrollTo(
 function chiudiPrepara(){ budgetPrepara=null; renderBudget(); }
 function preparaRiempi(anno,da){
   const prev=anno-1, sp=speseAnnoCat(prev), bp=budgetDi(prev);
+  const lista=[];
   apiPreparaCats().forEach(c=>{
     const v=da==='speso'?Math.max(0,Math.round(((sp[c]||[]).reduce((a,b)=>a+b,0))/50)*50):(Number(bp[c])||0);
-    setBudgetP(anno,c,v);
+    if(!BUDGET_ANNI[anno])BUDGET_ANNI[anno]={};
+    BUDGET_ANNI[anno][c]=v; lista.push({anno,categoria:c,importo:String(v)});
   });
+  saveBudget();
+  if(getMotore()) lista.reduce((p,x)=>p.then(()=>apiCall('set_budget_p',x)).catch(()=>{}),Promise.resolve());
   renderBudget();
 }
 function preparaCampo(inp){
